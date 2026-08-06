@@ -9,6 +9,7 @@
 - `derivatives/bids/` — BIDS 结构 NIfTI（`sub-<ID>/ses-<YYYYMMDD>/anat|dwi/`），阶段1产物
 - `derivatives/dti/` — DTI 预处理输出（mask/FA/MD/RD/AD），阶段3产物
 - `derivatives/connectome/` — 连接组输出（tracks.tck/connectome_*.csv/配准中间文件，含 dwi_preproc.mif，不写回 derivatives/dti/），阶段3b产物
+- `derivatives/tbss/` — TBSS 组水平骨架化输出（FA/origdata/stats），阶段3c产物
 - `derivatives/afq/` — pyAFQ 纤维束定量输出，阶段3b产物
 - `derivatives/fastsurfer/` — FastSurfer 皮层重建输出（FreeSurfer 标准目录），阶段2产物
 - `derivatives/license.txt` — FreeSurfer 许可证（用户已注册放置，FastSurfer 必需）
@@ -16,6 +17,7 @@
 - `code/` — 全部流水线脚本（编号 ≈ 执行顺序；例外：04 AFQ 依赖 05 的 `t1_dwi.nii.gz`，须在 05 之后跑）
 - `code/docker/` — 自建镜像 Dockerfile
 - `code/assets/aparc_dkt_node_map.csv` — aparc.DKT 全局固定节点映射表（100节点，orig_id→new_id，源自首例，跨被试对齐用）
+- `code/assets/afq_templates/` — pyAFQ 模板备份（slf/callosum/org800 三组，md5 已校验；换机器时拷回 `/root/AFQ_data/` 对应目录，避免 figshare WAF 拦截重下）
 - `tables/` — 汇总特征表与 QC 报告（CSV）
 - `figures/` — 图表输出
 - `docs/` — 面向非编程合作者（小y）的流程说明
@@ -47,10 +49,10 @@
 | --- | --- | --- |
 | 1. DICOM→BIDS | `code/01_dcm2bids.sh` + `01b_qc_report.py` | ✅ 10例完成，QC 0 异常（`tables/conversion_qc.csv`） |
 | 2. T1 形态学 | `code/02_t1_fastsurfer.sh` + `02b_extract_t1_features.py` + `02c_qc_snapshot.py` | ✅ 单例验证通过（306特征 `tables/t1_features.csv`，QC图目视合格），待批量9例 |
-| 3. DTI 预处理 | `code/03_dti_preprocess.sh`（去噪→Gibbs→dwigradcheck复核bvec→mask→eddy→dtifit；哨兵=`dwi_preproc.bval`） | 🔧 4例完成（1例为半成品待重跑），首例指标合理（FA均值0.21/MD均值0.00103），剩6例待批量 |
-| 3b. 连接组 | `code/05_*.sh/py`（dwi2fod→tckgen 100万流线(-seed 42)→tck2connectome→`05b_graph_metrics.py`；节点索引用全局固定映射 `code/assets/aparc_dkt_node_map.csv`） | ✅ 单例通过：100节点矩阵、图论指标合理（σ=1.48、Q=0.39、edge_FA=0.30），配准QC图目视合格（`figures/...registration_qc.png`） |
-| 3b. AFQ 纤维束定量 | `code/04_afq_tractometry.py`（pyAFQ 3.3；确定性追踪 n_seeds=1/random_seeds=False/rng_seed=42 + low_memory；须在 05 之后跑） | 🔧 单例后台运行中（旧参数）；脚本已修复待重跑验证 |
-| 3c. TBSS | 待写 | ⏳ 儿科模板待与小y/导师确认 |
+| 3. DTI 预处理 | `code/03_dti_preprocess.sh`（去噪→Gibbs→dwigradcheck复核bvec→mask→eddy→dtifit；哨兵=`dwi_preproc.bval`）+ `03b_motion_qc.py` | 🔧 4例完成：1例（2211232974）新脚本验证通过（dwigradcheck 确认无需翻转，FA=0.19/MD=0.0012 同量级）；3例旧脚本无复核（同扫描仪同协议风险低，正式分析前建议补跑 dwigradcheck）；剩6例待批量；头动已出4例（`tables/motion_qc.csv`，**2211232974 头动明显偏高** mean 2.75mm/max 4.55mm，其余3例 <0.6mm，剔例阈值待定） |
+| 3b. 连接组 | `code/05_*.sh/py`（dwi2fod→tckgen 100万流线→tck2connectome→`05b_graph_metrics.py`；节点索引用全局固定映射 `code/assets/aparc_dkt_node_map.csv`；tckgen 无种子机制见踩坑⑰） | ✅ 单例通过：100节点矩阵、图论指标合理（σ=1.51、Q=0.39、edge_FA=0.30），配准QC图目视合格（`figures/...registration_qc.png`） |
+| 3b. AFQ 纤维束定量 | `code/04_afq_tractometry.py`（pyAFQ 3.3；确定性追踪 n_seeds=4/random_seeds=False/rng_seed=42 + low_memory；须在 05 之后跑） | ✅ 单例通过：默认束集实为 40 束（32双侧+8段胼胝体），ok 行 163 列特征 0 NaN（`tables/afq_features.csv`；其余 3 例 no_profiles 占位、特征列全空，下游统计须按 `afq_status=='ok'` 过滤），FA 值生理合理；追踪峰值 13.4GB 须串行 |
+| 3c. TBSS | `code/06_tbss.sh`（tbss_1→4，FMRIB58_FA 成人模板**占位**；randomise 待分组信息） | 📝 脚本已写未运行；儿科模板待确认（待确认事项 B4） |
 | 4. 统计分析 | 待写 | ⏳ 依赖小y临床表 |
 | 5. 机器学习 | 待写 | ⏳ 依赖全量数据 |
 
@@ -70,14 +72,14 @@
    - 评估日期与 MRI 扫描日期是否同一天/相差多久（年龄按哪个日期算）；
    - 一般资料是否一并提供：出生史、围产期事件、康复训练史、头围（方案 3.1.2 提到，可能影响脑体积指标）。
 2. **预实验 10 例的分组与临床信息**：当前 10 例流水线即将全部跑完，拿到这 10 例的分组归属后可先用小样本验证统计/可视化流程（不追求显著性）。
-3. **头动协变量口径**：方案要求统计中控制头动。程序侧可从 eddy 输出计算（如平均相对位移 rms/FD），需确认用小y那边评估的头动评分还是程序计算值；以及排除标准中"明显运动伪影"的量化阈值（谁来判、什么标准剔例）。
+3. **头动协变量口径**：方案要求统计中控制头动。程序侧已从 eddy 输出提取每例 mean/max 相对与绝对位移（`code/03b_motion_qc.py` → `tables/motion_qc.csv`），需确认用程序计算值还是小y那边的头动评分；以及排除标准中"明显运动伪影"的量化阈值（谁来判、什么标准剔例）。
 
 ### B. 阻断正式结论（方法学确认，需小y + 导师共同拍板）
 
 4. **儿科模板选择（TBSS 与连接组共用前提）**：目前 TBSS（3c 待写）和连接组分区均用成人模板跑通占位，AGENTS 约定不作正式结论。需确认 2–5 岁队列用哪个儿科模板（候选：UNC 2-year/NIHPD 儿科 atlas 等），以及：
    - TBSS 目标 FA 模板用儿科专用还是 FMRIB58；
    - 连接组节点分区是否仍用 aparc.DKT（成人 FreeSurfer 分区）还是有儿科替代；FastSurfer 对 2–5 岁低龄脑的重建可靠性是否已有人验证过（必要时抽查分割质量）。
-5. **AFQ 重点纤维束清单**：方案 3.1.5 重点关注胼胝体、弓状束、上纵束、下额枕束、钩束、皮质脊髓束。pyAFQ 默认 18 束**不含胼胝体**，需额外加 callosal 模板——请确认重点束清单以方案为准，程序侧据此扩展（这决定 04 脚本是否加 `callosal_bd()`，批量前定下来可避免返工）。
+5. **AFQ 重点纤维束清单**：方案 3.1.5 重点关注胼胝体、弓状束、上纵束、下额枕束、钩束、皮质脊髓束。~~pyAFQ 默认 18 束不含胼胝体~~——已实测 pyAFQ 3.3 默认束集实为 **40 束**（32 条双侧束 + 8 段胼胝体），方案关注的六类全部覆盖，无需加 `callosal_bd()`。仍需小y确认：重点束清单以方案为准即可，还是需在此基础上增减（决定批量时特征表是否需定制）。
 6. **ROI 清单对齐**：方案关注前额叶、颞上沟、岛叶、扣带回、胼胝体及默认模式网络。当前 T1 特征表已含 306 个 DKT/aseg 特征，请小y确认是否覆盖其关注脑区，有无需要追加的 ROI。
 
 ### C. 数据供给与兼容性（影响 2027.01 全量处理）
@@ -101,4 +103,4 @@
 - 所有脚本固定随机种子；关键输出写日志
 - 未完成儿科模板确认前，TBSS/连接组仅用成人模板跑通流程占位，不作正式结论
 - 统计/ML 阶段前需合作方提供临床表（分组、年龄、性别、Gesell、ADOS-2、头动）
-- 踩坑记录：① docker 容器必须显式挂载输入目录；② `bash a.sh | tee log` 会掩盖 a.sh 的退出码，验收以产物文件为准；③ brainlife/fsl 原版镜像 eddy 缺 libgomp，必须用 kyy/fsl 修复版；④ FSL 新版 eddy_cpu 单线程，eddy_openmp 才是多线程；⑤ epi_reg 对斜位 T1 会死循环，DWI↔T1 配准用 flirt normmi 粗配准 + flirt BBR（-wmseg 用 FastSurfer ribbon.mgz）；⑥ MRtrix labelconvert 的 fs_default.txt 不认 DKT 索引，aparc 分区须按 `code/assets/FreeSurferColorLUT.txt` 自写重映射（见 `05a_remap_parcellation.py`）；⑦ `tck2connectome -scale_file` 要求每条流线一个标量，`tcksample` 默认逐顶点输出会报 uneven rows，须加 `-stat mean`；⑧ bctpy：`charpath` 只平均输入矩阵不算最短路（须先 `distance_wei(L)[0]`/`distance_bin(B)`），`distance_wei` 返回元组，`betweenness_wei`/`distance_wei` 约定无边处为 0 而 `charpath` 约定为 Inf，`randmio_und_connected` 要求连通网络（阈值化后先取最大连通分量 `get_components`）；⑨ `nohup cmd &` 放进后台任务会让任务提前报完成，以 `ps` 查实际进程为准；⑩ pyAFQ 3.3：`ParticipantAFQ` 不认 `random_seed`/`n_points`（仅 warning 静默忽略），种子走 `tracking_params={'rng_seed': ...}`，点数用 `n_points_profile`；profiles CSV 指标列名是小写 `dti_fa` 等；默认 `n_seeds=1e7` 概率追踪在 15GB 内存会 OOM；⑪ 连接组节点索引必须全局固定映射（按各例出现的标签排序会导致跨被试行列错位），且 `aparc_dwi_lut.mif` 须由 remap 后 mrconvert 显式生成；⑫ FastSurfer 断点续跑哨兵须用 `lh/rh.aparc.DKTatlas.mapped.stats`（`aseg+DKT.stats` 是分割阶段早期产物会误判完成）；⑬ QC 脚本对 bval/bvec 尺寸不符必须分支处理，直接布尔索引会崩
+- 踩坑记录：① docker 容器必须显式挂载输入目录；② `bash a.sh | tee log` 会掩盖 a.sh 的退出码，验收以产物文件为准；③ brainlife/fsl 原版镜像 eddy 缺 libgomp，必须用 kyy/fsl 修复版；④ FSL 新版 eddy_cpu 单线程，eddy_openmp 才是多线程；⑤ epi_reg 对斜位 T1 会死循环，DWI↔T1 配准用 flirt normmi 粗配准 + flirt BBR（-wmseg 用 FastSurfer ribbon.mgz）；⑥ MRtrix labelconvert 的 fs_default.txt 不认 DKT 索引，aparc 分区须按 `code/assets/FreeSurferColorLUT.txt` 自写重映射（见 `05a_remap_parcellation.py`）；⑦ `tck2connectome -scale_file` 要求每条流线一个标量，`tcksample` 默认逐顶点输出会报 uneven rows，须加 `-stat mean`；⑧ bctpy：`charpath` 只平均输入矩阵不算最短路（须先 `distance_wei(L)[0]`/`distance_bin(B)`），`distance_wei` 返回元组，`betweenness_wei`/`distance_wei` 约定无边处为 0 而 `charpath` 约定为 Inf，`randmio_und_connected` 要求连通网络（阈值化后先取最大连通分量 `get_components`）；⑨ `nohup cmd &` 放进后台任务会让任务提前报完成，以 `ps` 查实际进程为准；⑩ pyAFQ 3.3：`ParticipantAFQ` 不认 `random_seed`/`n_points`（仅 warning 静默忽略），种子走 `tracking_params={'rng_seed': ...}`，点数用 `n_points_profile`；profiles CSV 指标列名是小写 `dti_fa` 等；默认 `n_seeds=1e7` 概率追踪在 15GB 内存会 OOM；⑪ 连接组节点索引必须全局固定映射（按各例出现的标签排序会导致跨被试行列错位），且 `aparc_dwi_lut.mif` 须由 remap 后 mrconvert 显式生成；⑫ FastSurfer 断点续跑哨兵须用 `lh/rh.aparc.DKTatlas.mapped.stats`（`aseg+DKT.stats` 是分割阶段早期产物会误判完成）；⑬ QC 脚本对 bval/bvec 尺寸不符必须分支处理，直接布尔索引会崩；⑭ pyAFQ 的 figshare 模板下载会被 AWS WAF 间歇拦截并存下 HTML 拦截页（fetcher 只查存在不校验内容，永不自动重下）：完整 Chrome UA 必被拦，curl 用简单 `-A "Mozilla/5.0"` 可过；已备份三组模板到 `code/assets/afq_templates/`；⑮ pyAFQ 的 tractography 缓存按固定路径复用、**不比对 tracking_params**，改追踪参数后须手动删 `subject_tractography.trx` 才真重跑；⑯ pyAFQ `n_seeds` 是对整个 seed mask 每体素撒种，n_seeds=1 仅 8.8 万条流线（视放射收不全报 ValueError），n_seeds=4 达 536 万条（3.4GB trx，识别阶段 low_memory 分块后平稳，追踪阶段峰值 13.4GB）；⑰ MRtrix 3.0.8 tckgen **无 RNG 种子选项**（`-seed` 是模糊前缀会报错），实测单/多线程两次运行流线均不同——1M 流线大样本下矩阵统计波动可忽略，tckgen 是"固定随机种子"约定的唯一例外；⑱ bash 的 `set -e` 在 `if !`/`||` 语境中会被隐式禁用且**波及函数内部**——批处理容错写 `( set -e; run_one ... ) || FAILED+=`，否则中途失败会连环报错还误报"完成"

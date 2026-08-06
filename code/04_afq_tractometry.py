@@ -9,7 +9,9 @@
 注意:
 - 依赖 05_connectome.sh 的产物 derivatives/connectome/<tag>/t1_dwi.nii.gz,
   编号虽为 04 但必须在 05 之后运行。
-- 使用 pyAFQ 默认 18 束 (不含胼胝体); 如需胼胝体将来加 callosal_bd()。
+- pyAFQ 3.3 默认 bundle 集实为 40 束: 32 条双侧束 + 8 段胼胝体
+  (Callosum Orbital/AntFrontal/SupFrontal/Motor/SupParietal/PostParietal/Temporal/Occipital),
+  方案关注的胼胝体已覆盖, 无需额外 callosal_bd()。
 - pyAFQ 默认模板为成人MNI模板; 儿科专用模板待与小y/导师确认后替换,
   当前结果仅用于流程验证, 不作正式结论。
 用法: /root/kyy/venv/bin/python code/04_afq_tractometry.py [sub-ID, 缺省全部已完成DTI预处理的例]
@@ -50,7 +52,9 @@ def run_one(tag: str):
     d = DTI_ROOT / tag
     t1_dwi = Path("/root/kyy/derivatives/connectome") / tag / "t1_dwi.nii.gz"
     if not t1_dwi.exists():
-        sys.exit(f"缺 T1-DWI 配准图 {t1_dwi}, 请先运行 code/05_connectome.sh")
+        # 跳过而非退出: 批处理模式下 05 未跑的例不应拖垮整批
+        print(f"[跳过] {tag} 缺 T1-DWI 配准图 {t1_dwi}, 请先运行 code/05_connectome.sh")
+        return
     out = OUT_ROOT / tag
     out.mkdir(parents=True, exist_ok=True)
     LOG_ROOT.mkdir(parents=True, exist_ok=True)
@@ -69,7 +73,10 @@ def run_one(tag: str):
             reg_subject_spec="b0",
             n_points_profile=100,
             # 确定性网格播种 + 固定种子, 避免默认 n_seeds=1e7 概率追踪在 15GB 内存 OOM
-            tracking_params={"n_seeds": 1, "random_seeds": False, "rng_seed": 42},
+            # n_seeds=1 流线太稀疏 (~8.8万条) 导致视放射等难追踪束收不全, 用 4
+            # 注意: pyAFQ 缓存不比对 tracking_params, 改追踪参数后须手动删
+            #       <out>/**/subject_tractography.trx 才会真重跑 (踩坑⑮)
+            tracking_params={"n_seeds": 4, "random_seeds": False, "rng_seed": 42},
             low_memory=True,
         )
         afq.export_all()

@@ -97,7 +97,8 @@ else
     failed=()
     for d in "$BIDS"/sub-*/; do
         sub=$(basename "$d" | sed 's/sub-//')
-        if ! run_one "$sub" | tee -a "$LOGDIR/sub-${sub}.log"; then
+        # 子 shell 内显式重开 set -e: if 语境会隐式禁用 -e, 不重开则 run_one 中途失败不中止
+        if ! ( set -e; run_one "$sub" ) | tee -a "$LOGDIR/sub-${sub}.log"; then
             echo "[失败] sub-${sub} (详见 $LOGDIR/sub-${sub}.log)" | tee -a "$LOGDIR/sub-${sub}.log"
             failed+=("$sub")
         fi

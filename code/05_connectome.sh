@@ -65,10 +65,12 @@ run_one () {
         -out "$w/t1_dwi.nii.gz" -applyxfm
 
     # 4) 单壳 CSD 纤维方向估计 + 全脑追踪 (1M 流线)
+    # 注: tckgen 3.0.8 无 RNG 种子选项 (实测单/多线程两次运行结果均不同),
+    #     无法完全复现; 1M 流线大样本下连接矩阵统计波动可忽略
     mr dwi2response tournier "$w/dwi_preproc.mif" "$w/wm_response.txt" -mask "$d/mask.nii.gz" -force
     mr dwi2fod csd "$w/dwi_preproc.mif" "$w/wm_response.txt" "$w/fod.mif" -mask "$d/mask.nii.gz" -force
     mr tckgen "$w/fod.mif" "$w/tracks.tck" -algorithm iFOD2 -select 1000000 \
-        -seed_dynamic "$w/fod.mif" -mask "$d/mask.nii.gz" -seed 42 -nthreads 18 -force
+        -seed_dynamic "$w/fod.mif" -mask "$d/mask.nii.gz" -nthreads 18 -force
 
     # 5) 连接矩阵: 流线计数 + 平均FA加权
     mr tck2connectome "$w/tracks.tck" "$w/aparc_dwi_lut.mif" "$w/connectome_count.csv" \
@@ -86,12 +88,14 @@ if [[ $# -ge 1 ]]; then
         matches=("$DTI"/sub-${s}*)
         [[ -d "${matches[0]}" ]] || { echo "[错误] 无匹配受试者目录: sub-${s}*" >&2; exit 1; }
         for d in "${matches[@]}"; do
-            ( run_one "$(basename "$d")" ) || FAILED+=("$(basename "$d")")
+            # 子 shell 内显式重开 set -e: 在 || 语境中 bash 会隐式禁用 -e,
+            # 不显式重开则 run_one 中途失败不会中止, 后续步骤连环报错还误报"完成"
+            ( set -e; run_one "$(basename "$d")" ) || FAILED+=("$(basename "$d")")
         done
     done
 else
     for d in "$DTI"/sub-*_ses-*; do
-        [[ -d "$FS/$(basename "$d")/mri" ]] && { ( run_one "$(basename "$d")" ) || FAILED+=("$(basename "$d")"); }
+        [[ -d "$FS/$(basename "$d")/mri" ]] && { ( set -e; run_one "$(basename "$d")" ) || FAILED+=("$(basename "$d")"); }
     done
 fi
 if ((${#FAILED[@]})); then
