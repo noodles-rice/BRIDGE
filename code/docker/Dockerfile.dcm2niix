@@ -1,0 +1,6 @@
+# kyy/dcm2niix — 最小 dcm2niix 镜像 (Docker Hub 无官方镜像)
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends dcm2niix \
+    && rm -rf /var/lib/apt/lists/* \
+    && dcm2niix --version 2>&1 | grep -q v1.0.20241211
+ENTRYPOINT ["dcm2niix"]

@@ -1,0 +1,5 @@
+# kyy/fsl:6.0.4 — 修复 brainlife/fsl 缺失 libgomp 导致 eddy 无法运行的问题
+FROM brainlife/fsl:6.0.4
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && ldd /usr/local/fsl/bin/eddy_openmp | grep -q libgomp

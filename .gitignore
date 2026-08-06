@@ -1,0 +1,16 @@
+# 原始 DICOM（只读大文件）
+raw_data/
+
+# 流水线产物（NIfTI/日志/许可证，均可重新生成或属敏感）
+derivatives/
+
+# Python 虚拟环境
+venv/
+
+# 临时文件
+scripts_tmp/
+
+# 通用
+__pycache__/
+*.pyc
+.DS_Store
